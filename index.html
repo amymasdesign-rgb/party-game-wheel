@@ -160,7 +160,7 @@ nav button{white-space:nowrap}:lang(en) h1{font-size:clamp(26px,2.7vw,36px)}:lan
 .act{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:28px}
 .act .big{background:linear-gradient(#fff,#ffe2a6);color:var(--deep);box-shadow:0 6px 0 #0005}
 .act .q{background:#0004;color:#fff}
-body.pts .env,body:not(.pts) .zone{display:none}
+body.pts{--env:none}.env{display:var(--env,inline)}body:not(.pts) .zone{display:none} /* 用变量，转盘图标里的红包才会一起藏 */
 #res .in>div>.act{flex-wrap:nowrap;gap:8px}#res .in>div>.act .big{flex:none;font-size:26px;min-height:56px;padding:10px 24px}#res .in>div>.act .q{font-size:15px;padding:8px 11px;min-width:0}#res .in>div>.act .q:not(#rs1){white-space:nowrap}
 @media(max-width:1200px){#res .in>div>.act{gap:6px}#res .in>div>.act .big{font-size:24px;padding:10px 18px}#res .in>div>.act .q{font-size:14px;padding:8px}}
 @media(max-width:980px){#res .in>div>.act{flex-wrap:wrap}#res .in>div>.act .big{flex:1 0 100%}#res .in>div>.act .q{flex:1 1 0;padding:8px 6px}} /* 窄屏：确认一行，其余一行 */
@@ -373,8 +373,17 @@ const SONGS=[
 {n:'茉莉花',l:1,h:[2],b:88,m:'E5 E5:.5 G5:.5 A5:.5 C6:.5 C6:.5 A5:.5 G5 G5:.5 A5:.5 G5:2 E5 E5:.5 G5:.5 A5:.5 C6:.5 C6:.5 A5:.5 G5 G5:.5 A5:.5 G5:2 G5 G5 G5 E5:.5 G5:.5 A5 A5 G5:2 E5 D5:.5 E5:.5 G5 E5:.5 D5:.5 C5 C5:.5 D5:.5 C5:2',c:'C4 C4 C4 C4 C4 C4 C4 C4'}];
 const TABS=['欢快','温馨','我的音乐'],listOf=l=>l==2?MINE:SONGS.filter(x=>x.l==l&&(x.h||[0]).includes(S.h));
 const TRI={C:['C3','E4','G4'],F:['F3','F4','A4'],G:['G3','D4','G4'],D:['D3','F#4','A4'],E:['E3','E4','G#4'],A:['A3','E4','A4']};
-function audio(){if(ac){if(ac.state!='running')ac.resume().catch(()=>{});return}
- const C=window.AudioContext||window.webkitAudioContext;if(!C)return;ac=new C();
+/* 旧系统 iPhone 没有 audioSession：循环播一段无声音频，静音开关打开时也能出声 */
+let hush;
+if(!navigator.audioSession&&(/iP(hone|ad|od)/.test(navigator.userAgent)||/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)){
+ const n=8000,b=new Uint8Array(44+n).fill(128),v=new DataView(b.buffer),t=(o,x)=>[...x].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+ t(0,'RIFF');v.setUint32(4,36+n,true);t(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);t(36,'data');v.setUint32(40,n,true);
+ hush=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));hush.loop=true;
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)hush.pause()});
+}
+function audio(){if(hush&&hush.paused)hush.play().catch(()=>{});if(ac){if(ac.state!='running')ac.resume().catch(()=>{});return}
+ const C=window.AudioContext||window.webkitAudioContext;if(!C)return;try{navigator.audioSession.type='playback'}catch(e){} /* iPhone：静音开关打开时也出声 */
+ ac=new C();
  const out=ac.createDynamicsCompressor();out.connect(ac.destination);
  mus=ac.createGain();sfx=ac.createGain();mus.connect(out);ownG=ac.createGain();ownG.connect(out);own=new Audio();own.onended=()=>step(1);own.onerror=()=>{if(S.list==2)$('sm').textContent='这个文件放不出来，换一个 mp3 试试。'};ac.createMediaElementSource(own).connect(ownG);bus=ac.createGain();bus.connect(mus);vol();sfx.connect(out);
  echo=ac.createDelay();echo.delayTime.value=.21;const fb=ac.createGain();fb.gain.value=.28;mus.connect(echo);echo.connect(fb);fb.connect(echo);fb.connect(out);
@@ -435,7 +444,7 @@ Object.assign(fx,{
  cheer(){const t=ac.currentTime;fx.win();crowd(12,t+.2,3.4,330,560,AA,.4,.25);crowd(8,t+1.3,2.4,420,620,AA,.3,.2);claps(t+.4,4,300,.45);[.7,1.9].forEach(x=>{tone(1500,t+x,.22,.12,sfx,'sine',2700);tone(2700,t+x+.24,.4,.12,sfx,'sine',1700)})}});
 const play=(k,...a)=>{if(ac&&ac.state=='running'&&S.sfx)try{fx[k](...a)}catch(e){console.warn("fx",k,e)}};
 const duck=v=>{lvl=v;vol()};
-addEventListener('pointerdown',audio,true);addEventListener('keydown',audio,true);addEventListener('click',audio,true);
+for(const e of['pointerdown','touchend','keydown','click'])addEventListener(e,audio,true); /* 手机上手指松开才算允许播放声音 */
 
 /* ---------- 画面 ---------- */
 const FILL=['#c4202f','#fff1d6','#0f6b47','#17303c','#5b3a8c','#1f6f9e','#f6c453','#b4532a'],TXT=['#fff4de','#a81a29','#fff4de','#ffe39a','#fff4de','#fff4de','#5a1018','#fff4de'],pt=(r,a)=>[300+r*Math.sin(a*Math.PI/180),300-r*Math.cos(a*Math.PI/180)].map(n=>n.toFixed(1)).join(' ');
